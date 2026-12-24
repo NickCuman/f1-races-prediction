@@ -1,0 +1,33 @@
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# IDE
+.idea/
+.vscode/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Environment variables
+.env
+.env.*
+
+# FastF1 cache
+cache/
+yas_marina_cache/
+yas_marina_outputs/
+
+
+# Temporary files
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
