@@ -1,4 +1,3 @@
-
 from pathlib import Path
 
 
@@ -14,8 +13,6 @@ START_YEAR = 2018
 TEST_YEAR = TARGET_YEAR - 1
 
 TARGET_CIRCUIT = "yas_marina"
-TARGET_ROUND = 23
-
 
 # API configuration
 ERGAST_LIMIT = 100
@@ -24,3 +21,4 @@ ERGAST_LIMIT = 100
 assert TARGET_YEAR >= 2022, (
     "Choose 2022 or later to leave enough training history."
 )
+

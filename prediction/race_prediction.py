@@ -1,17 +1,16 @@
 import fastf1
 import pandas as pd
+import matplotlib.pyplot as plt
 
 from config.settings import (
     TARGET_YEAR,
-    TARGET_ROUND,
-    TARGET_CIRCUIT,
     OUTPUT_DIR
 )
 from data.data_collector import retry
 from features.feature_engineering import FEATURES, features
 
 
-# recupera la griglia di partenza tramite FastF1
+# Recupera la griglia di partenza tramite FastF1.
 def get_grid(year, event):
 
     quali = retry(
@@ -36,8 +35,9 @@ def get_grid(year, event):
 
     return grid
 
-# prepara i piloti della gara target e calcola le features necessarie per il modello
-def prepare_prediction_field(history):
+
+# Prepara i piloti della gara target e calcola le features necessarie per il modello.
+def prepare_prediction_field(history, target_circuit, target_round):
 
     # Recupero i partecipanti dall'ultima gara disponibile.
     latest = history.loc[
@@ -74,8 +74,8 @@ def prepare_prediction_field(history):
         ["driverId", "constructorId", "driver", "team"]
     ].notna().all().all()
 
-    # Recupero la griglia di partenza.
-    grid = get_grid(TARGET_YEAR, TARGET_ROUND)
+    # Recupero la griglia di partenza della gara selezionata.
+    grid = get_grid(TARGET_YEAR, target_round)
 
     # Associo a ogni pilota la propria posizione in griglia.
     entries = entries.merge(
@@ -96,7 +96,7 @@ def prepare_prediction_field(history):
         row = features(
             r["driverId"],
             r["constructorId"],
-            TARGET_CIRCUIT,
+            target_circuit,
             r["grid"]
         )
 
@@ -107,7 +107,7 @@ def prepare_prediction_field(history):
     # Unisco le features alle informazioni dei piloti.
     field = pd.concat(
         [
-            entries.reset_index(drop=True),
+            entries.drop(columns=["grid"]).reset_index(drop=True),
             inputs.reset_index(drop=True)
         ],
         axis=1
@@ -116,22 +116,22 @@ def prepare_prediction_field(history):
     return field
 
 
-# calcola la prediction della gara
+# Calcola la prediction della gara.
 def predict_race(field, fitted_model):
 
     result = field[
         ["driverId", "driver", "team", "grid"]
     ].copy()
 
-    # Calcolo i punteggi originali del modello.
+    # Calcolo i punteggi del modello.
     scores = fitted_model.predict_proba(
         field[FEATURES]
     )[:, 1]
 
-    result["raw_score"] = scores
-
-    # Normalizzo i punteggi rispetto a tutti i partecipanti.
-    result["win_score"] = scores / scores.sum()
+    # Normalizzo i punteggi e li converto in percentuale.
+    result["win_score"] = (
+        scores / scores.sum() * 100
+    )
 
     # Ordino i piloti dal punteggio più alto al più basso.
     result = result.sort_values(
@@ -148,14 +148,14 @@ def predict_race(field, fitted_model):
     return result
 
 
-# salva la top10 della previsione in formato CSV
-def save_prediction(prediction):
+# Salva la top 10 della previsione in formato CSV.
+def save_prediction(prediction, target_circuit):
 
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
     output_file = (
         OUTPUT_DIR /
-        f"abu_dhabi_{TARGET_YEAR}_prediction.csv"
+        f"{target_circuit}_{TARGET_YEAR}_prediction.csv"
     )
 
     prediction.head(10).to_csv(
@@ -164,3 +164,66 @@ def save_prediction(prediction):
     )
 
     print(f"Prediction salvata in: {output_file}")
+
+
+# Crea e salva un grafico a barre orizzontali della previsione.
+def save_prediction_chart(prediction, target_circuit):
+
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+
+    top10 = prediction.head(10).sort_values(
+        "win_score",
+        ascending=True
+    )
+
+    fig, ax = plt.subplots(figsize=(10, 6))
+
+    bars = ax.barh(
+        top10["driver"],
+        top10["win_score"]
+    )
+
+    # Aggiungo i valori percentuali accanto alle barre.
+    ax.bar_label(
+        bars,
+        fmt="%.2f%%",
+        padding=5
+    )
+
+    ax.set_title(
+        f"Predicted Race Results - {target_circuit.replace('_', ' ').title()} {TARGET_YEAR}"
+    )
+
+    ax.set_xlabel("Relative win score (%)")
+    ax.set_ylabel("Driver")
+
+    ax.set_xlim(
+        0,
+        top10["win_score"].max() * 1.15
+    )
+
+    ax.grid(
+        axis="x",
+        linestyle="--",
+        alpha=0.3
+    )
+
+    ax.set_axisbelow(True)
+
+    plt.tight_layout()
+
+    output_file = (
+        OUTPUT_DIR /
+        f"results_predicted_{target_circuit}_{TARGET_YEAR}.png"
+    )
+
+    plt.savefig(
+        output_file,
+        dpi=300,
+        bbox_inches="tight"
+    )
+
+    plt.close(fig)
+
+    print(f"Grafico della prediction salvato in: {output_file}")
+

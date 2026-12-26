@@ -1,4 +1,3 @@
-
 import pandas as pd
 
 from config.settings import (
@@ -21,7 +20,8 @@ from models.xgboost_model import new_model
 from prediction.race_prediction import (
     prepare_prediction_field,
     predict_race,
-    save_prediction
+    save_prediction,
+    save_prediction_chart
 )
 
 
@@ -43,6 +43,8 @@ def main():
     )
 
     target = target_event.iloc[0]
+    target_circuit = TARGET_CIRCUIT
+    target_round = int(target["round"])
 
     target_date = (
         pd.to_datetime(target["raceDate"])
@@ -159,7 +161,11 @@ def main():
     # 9. Preparo i piloti della gara target.
     print("\nPREPARAZIONE GARA TARGET")
 
-    field = prepare_prediction_field(history)
+    field = prepare_prediction_field(
+        history,
+        target_circuit,
+        target_round
+    )
 
     # 10. Calcolo la previsione.
     prediction = predict_race(field, final_model)
@@ -167,11 +173,19 @@ def main():
     print("\nPREVISIONE FINALE")
 
     print(
-        prediction.head(10).to_string(index=False)
+        prediction.head(10).to_string(
+            index=False,
+            formatters={
+                "win_score": "{:.2f}%".format
+            }
+        )
     )
 
     # 11. Salvo la previsione.
-    save_prediction(prediction)
+    save_prediction(prediction, target_circuit)
+
+    # 12. Salvo il grafico
+    save_prediction_chart(prediction, target_circuit)
 
 
 if __name__ == "__main__":

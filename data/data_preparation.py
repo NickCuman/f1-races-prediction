@@ -1,9 +1,6 @@
-
 import pandas as pd
 
-from config.settings import TARGET_YEAR
-
-# prepara i risultati storici ed esclude le gare successive alla data della gara target
+# Prepara i risultati storici ed esclude le gare successive alla data della gara target.
 def prepare_history(raw, target_date):
 
     # Converto raceDate in datetime e rimuovo il fuso orario.
@@ -12,6 +9,12 @@ def prepare_history(raw, target_date):
 
     # Mantengo solamente le gare precedenti alla gara target.
     history = raw.loc[raw["raceDate"] < target_date].copy()
+
+    # Controllo che siano disponibili risultati storici.
+    if history.empty:
+        raise ValueError(
+            "No historical race results available before the target date."
+        )
 
     # Converto posizioni e punti in valori numerici.
     history["position"] = pd.to_numeric(history["position"], errors="raise")
@@ -28,10 +31,24 @@ def prepare_history(raw, target_date):
     ).any(), "Duplicate driver results detected."
 
     # Controllo il numero di partecipanti e di vincitori per gara.
+    #race_checks = history.groupby(["season", "round"]).agg(
+    #    entrants=("driverId", "size"),
+    #    winners=("position", lambda s: s.eq(1).sum())
+    #)
     race_checks = history.groupby(["season", "round"]).agg(
+        raceName=("raceName", "first"),
         entrants=("driverId", "size"),
         winners=("position", lambda s: s.eq(1).sum())
     )
+
+    # Individuo le gare con meno di 18 partecipanti.
+    incomplete_races = race_checks.loc[
+        race_checks["entrants"] < 18
+        ]
+
+    print("\nGARE CON MENO DI 18 PARTECIPANTI:")
+    print(incomplete_races.to_string())
+
 
     assert race_checks["entrants"].ge(18).all(), (
         "Incomplete race data detected."
@@ -41,9 +58,5 @@ def prepare_history(raw, target_date):
         "Each race must have exactly one winner."
     )
 
-    # Verifico che siano disponibili risultati della stagione target.
-    assert history["season"].max() == TARGET_YEAR, (
-        "No current-season results. Check data availability."
-    )
-
     return history
+

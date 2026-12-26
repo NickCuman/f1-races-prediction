@@ -1,21 +1,32 @@
 from datetime import datetime, timezone
 import time
 
+import fastf1
 import pandas as pd
 from fastf1.ergast import Ergast
 
 from config.settings import CACHE_DIR, ERGAST_LIMIT
 
 
+# Inizializzo la cache interna di FastF1.
+FASTF1_CACHE_DIR = CACHE_DIR / "fastf1"
+FASTF1_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+
+fastf1.Cache.enable_cache(str(FASTF1_CACHE_DIR))
+
+
 api = Ergast(limit=ERGAST_LIMIT)
 
 
-# funzione che esegue tentativi ripetuti in caso di errore e gestisce l'errore Too Many Requests.
+# Esegue tentativi ripetuti in caso di errori recuperabili.
 def retry(fn):
 
     for attempt in range(5):
         try:
             return fn()
+
+        except ValueError:
+            raise
 
         except Exception as e:
             if attempt == 4:
@@ -34,7 +45,7 @@ def retry(fn):
     raise RuntimeError("Numero massimo di tentativi raggiunto.")
 
 
-# recupera i risultati di una stagione tramite Ergast
+# Recupera i risultati di una stagione tramite Ergast.
 def season_results(year):
 
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
@@ -56,30 +67,35 @@ def season_results(year):
 
     while page is not None:
 
-        for frame in page.content:
+        for i, frame in enumerate(page.content):
+
             if frame.empty:
                 continue
 
             frame = frame.copy()
 
+            # Recupero i metadati della gara corrispondente.
+            metadata = page.description.iloc[i]
+
             frame["season"] = year
-            frame["round"] = page.description["round"]
-            frame["raceDate"] = page.description["raceDate"]
-            frame["circuitId"] = page.description["circuitId"]
-            frame["raceName"] = page.description["raceName"]
+            frame["round"] = metadata["round"]
+            frame["raceDate"] = metadata["raceDate"]
+            frame["circuitId"] = metadata["circuitId"]
+            frame["raceName"] = metadata["raceName"]
 
             chunks.append(frame)
 
             received += len(frame)
 
-        if received >= page.total_results:
+        # Controllo se tutte le pagine sono state recuperate.
+        if page.is_complete:
             break
 
         try:
             page = retry(page.get_next_result_page)
 
         except ValueError as e:
-            if "No more data" in str(e):
+            if "No more data after this response" in str(e):
                 break
             raise
 
@@ -95,5 +111,6 @@ def season_results(year):
     results.to_csv(cache_file, index=False)
 
     print(f"Risultati {year} salvati nella cache.")
+    print(f"Risultati piloti recuperati: {received}")
 
     return results
