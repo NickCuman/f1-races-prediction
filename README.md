@@ -1,4 +1,6 @@
 # F1 Race Prediction
+[🇬🇧 Click here for English version](README_EN.md)
+
 Progetto di Machine Learning sviluppato in Python, con 
 l'obiettivo di prevedere il vincitore dei Gran Premi 
 di Formula 1 attraverso l'analisi dei risultati storici 
